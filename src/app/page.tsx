@@ -1,65 +1,106 @@
-import Image from "next/image";
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import ScrapePanel from '@/components/ScrapePanel';
+import ProductTable from '@/components/ProductTable';
+import PriceReviewChart from '@/components/PriceReviewChart';
+import KeywordCloud from '@/components/KeywordCloud';
+import AnalysisReport from '@/components/AnalysisReport';
+import NoteEditor from '@/components/NoteEditor';
+import { MsAnalysis, MsProduct } from '@/lib/types';
+
+const TABS = [
+  { key: 'l1', label: '木製分析 L1', layer: 1 },
+  { key: 'l2', label: 'カテゴリ全体 L2', layer: 2 },
+  { key: 'l3', label: 'ランキング L3', layer: 3 },
+  { key: 'notes', label: 'メモ', layer: 0 },
+] as const;
 
 export default function Home() {
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('l1');
+  const [products, setProducts] = useState<MsProduct[]>([]);
+  const [analysis, setAnalysis] = useState<MsAnalysis | null>(null);
+  const [scrapedAt, setScrapedAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const activeLayer = TABS.find((t) => t.key === tab)?.layer ?? 1;
+
+  const loadData = useCallback(async (layer: number) => {
+    if (layer === 0) return;
+    setLoading(true);
+    try {
+      const [pRes, aRes] = await Promise.all([
+        fetch(`/api/market-scope/products?layer=${layer}`),
+        fetch(`/api/market-scope/analyze?layer=${layer}`),
+      ]);
+      const pData = await pRes.json();
+      const aData = await aRes.json();
+      setProducts(pData.products ?? []);
+      setScrapedAt(pData.scraped_at ?? null);
+      setAnalysis(aData.analyses?.[0] ?? null);
+    } catch {
+      setProducts([]);
+      setAnalysis(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeLayer !== 0) loadData(activeLayer);
+  }, [activeLayer, loadData]);
+
+  const refresh = useCallback(() => {
+    if (activeLayer !== 0) loadData(activeLayer);
+  }, [activeLayer, loadData]);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
+      <header className="flex items-center gap-2">
+        <h1 className="text-2xl font-bold text-gray-800">🌳 market-scope</h1>
+        <span className="text-sm text-gray-400">minne 市場調査・競合分析</span>
+      </header>
+
+      <ScrapePanel onDone={refresh} />
+
+      <div className="flex flex-wrap gap-2 border-b border-gray-200">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+              tab === t.key
+                ? 'border-emerald-600 text-emerald-700'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'notes' ? (
+        <NoteEditor />
+      ) : (
+        <div className="space-y-6">
+          {scrapedAt && (
+            <p className="text-xs text-gray-400">
+              最新取得: {new Date(scrapedAt).toLocaleString('ja-JP')}
+              {loading && ' (読込中...)'}
+            </p>
+          )}
+          <AnalysisReport analysis={analysis} />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <PriceReviewChart products={products} />
+            <KeywordCloud products={products} />
+          </div>
+          <ProductTable products={products} />
         </div>
-      </main>
-    </div>
+      )}
+
+      <footer className="pt-4 text-center text-xs text-gray-400">
+        market-scope · 自社分析専用 · リクエスト間隔3〜5秒 / 1ターゲット最大50件
+      </footer>
+    </main>
   );
 }
